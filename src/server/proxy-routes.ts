@@ -1,7 +1,10 @@
 import type { Hono } from "hono";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import { ResourceChallenges } from "./proxy/resource-challenges.js";
+import { mountEventsInbox } from "./events-inbox.js";
 import { mountMcpProxy, mountOAuthProxy } from "./proxy/index.js";
 import {
+  inspectorApiRateLimit,
   INSPECTOR_API_RATE_LIMIT,
   INSPECTOR_RATE_LIMIT_WINDOW_SECONDS,
 } from "./rate-limit.js";
@@ -44,7 +47,11 @@ export function registerInspectorProxyRoutes(
     });
   });
 
+  mountEventsInbox(app, basePath, inspectorApiRateLimit(apiRateLimiter));
+
+  const challenges = mountOAuth ? new ResourceChallenges() : undefined;
   mountMcpProxy(app, {
+    challenges,
     path: p("/inspector/api/proxy"),
     allowLoopback,
     rateLimiter: apiRateLimiter,
@@ -53,6 +60,7 @@ export function registerInspectorProxyRoutes(
 
   if (mountOAuth) {
     mountOAuthProxy(app, {
+      challenges,
       basePath: p("/inspector/api/oauth"),
       callbackPath: p("/inspector/oauth/callback"),
       enableLogging: true,
